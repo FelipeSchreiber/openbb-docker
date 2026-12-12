@@ -43,7 +43,7 @@ def get_csv(url: str, params: dict[str, Any] | None = None, sep: str = ";") -> l
             raise HTTPException(status_code=413, detail="Upstream dataset exceeds MAX_CSV_BYTES")
         # CVM's legacy CSV files commonly use Latin-1 and semicolon separators.
         frame = pd.read_csv(io.BytesIO(content), sep=sep, encoding="latin-1", low_memory=False)
-        frame = frame.where(pd.notna(frame), None)
+        frame = frame.astype(object).where(pd.notna(frame), None)
         return frame.to_dict(orient="records")
     except HTTPException:
         raise
