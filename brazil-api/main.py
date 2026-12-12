@@ -172,7 +172,7 @@ def get_zip_csv(url: str, filename_prefix: str, limit: int) -> list[dict[str, An
                 raise HTTPException(status_code=404, detail="CSV dataset not found in CVM archive")
             with archive.open(candidates[0]) as stream:
                 frame = pd.read_csv(stream, sep=";", encoding="latin-1", low_memory=False, nrows=limit)
-        frame = frame.where(pd.notna(frame), None)
+        frame = frame.astype(object).where(pd.notna(frame), None)
         return frame.to_dict(orient="records")
     except HTTPException:
         raise
