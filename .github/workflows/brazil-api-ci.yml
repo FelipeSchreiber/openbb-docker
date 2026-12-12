@@ -12,8 +12,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Compile Python service
+      - name: Install test dependencies
+        run: pip install -r brazil-api/requirements-dev.txt
+      - name: Compile Python service and tests
         run: python -m compileall -q brazil-api
+      - name: Run API unit and integration tests
+        working-directory: brazil-api
+        run: pytest -q
       - name: Validate Compose configuration
         run: docker compose -f docker-compose.brazil.yml config --quiet
       - name: Build Brazilian API image
