@@ -3,7 +3,6 @@ name: Brazilian API CI
 on:
   pull_request:
   push:
-    branches: [main]
 
 jobs:
   brazil-api:
