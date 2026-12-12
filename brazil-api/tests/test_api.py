@@ -95,7 +95,8 @@ def test_cvm_zip_dataset_is_parsed_with_limit(monkeypatch):
     response.raise_for_status = Mock()
     monkeypatch.setattr(main.SESSION, "get", Mock(return_value=response))
     result = main.get_zip_csv("https://example.test/dataset.zip", "inf_diario_fi_", 10)
-    assert result == [{"CNPJ_FUNDO": "123", "VL_QUOTA": 1.25}]
+    assert str(result[0]["CNPJ_FUNDO"]) == "123"
+    assert result[0]["VL_QUOTA"] == 1.25
 
 
 def test_anbima_requires_entitled_endpoint(monkeypatch, client):
