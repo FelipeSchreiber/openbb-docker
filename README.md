@@ -81,3 +81,63 @@ docker pull ghcr.io/felipeschreiber/openbb-platform@sha256:aa0b6f4a0edae59106d4b
 The Dockerfile and build-context ignore rules are derived from the upstream
 OpenBB repository, licensed under Apache-2.0. See [NOTICE](NOTICE) and
 [LICENSE](LICENSE).
+
+
+## Brazilian data service (IBGE, Banco Central, CVM and ANBIMA)
+
+A companion FastAPI service is provided in `brazil-api/`. It is deliberately
+separate from the pinned upstream OpenBB installation: this avoids modifying
+upstream packages or claiming that the official OpenBB provider registry
+contains connectors that are not present in the pinned revision.
+
+Build and start the Brazilian service from this repository:
+
+```bash
+docker compose -f docker-compose.brazil.yml up --build -d
+```
+
+The service binds to `127.0.0.1:6901` and publishes its interactive API docs
+at `http://127.0.0.1:6901/docs` and OpenAPI schema at
+`http://127.0.0.1:6901/openapi.json`.
+
+Initial endpoints:
+
+| Source | Endpoint | Coverage |
+| --- | --- | --- |
+| IBGE | `GET /ibge/agregados` | Search/list aggregate tables |
+| IBGE | `GET /ibge/indicadores/{indicator_id}` | Aggregate variable metadata |
+| IBGE | `GET /ibge/series/{aggregate_id}/{variable_id}` | Time series by locality and period |
+| BACEN | `GET /bacen/sgs/{series_code}` | SGS time series |
+| BACEN | `GET /bacen/ptax` | PTAX daily currency quotation |
+| CVM | `GET /cvm/funds/cadastro` | Public investment-fund registry |
+| CVM | `GET /cvm/funds/information/{year}/{month}` | Monthly daily fund information |
+| CVM | `GET /cvm/company/{DFP\|ITR}/{year}/{statement}` | Public company financial statements |
+| ANBIMA | `GET /anbima/status` | Shows whether an entitled API is configured |
+| ANBIMA | `GET /anbima/{resource_path}` | Pass-through to the configured, entitled ANBIMA API |
+
+CVM ZIP endpoints accept a `limit` parameter (default 5,000 rows; maximum
+50,000) and enforce `MAX_CSV_BYTES` (default 50 MiB). They fetch public
+CVM-hosted datasets; data availability depends on the requested period and
+statement code. IBGE and BACEN endpoints use their public upstream APIs.
+
+ANBIMA is different: this repository does not assume a free, unrestricted
+public API or redistribute licensed market data. Configure the base URL and
+bearer token only if you have an ANBIMA API product/entitlement:
+
+```bash
+ANBIMA_API_BASE_URL=https://your-entitled-anbima-api.example
+ANBIMA_API_TOKEN=your_token
+```
+
+The service is unauthenticated and should remain bound to localhost or behind
+an authenticated gateway. The ANBIMA pass-through is intentionally limited to
+a configured base URL and a relative resource path. Upstream terms, rate
+limits, licensing and credentials remain applicable.
+
+### Connecting the terminal
+
+Set `BRAZIL_API_URL` in the terminal container to the Brazilian API origin
+(for example `http://host.docker.internal:6901` on Docker Desktop, or
+`http://127.0.0.1:6901` when both processes use host networking). The
+terminal's Data Explorer reads the live OpenAPI schemas from both services;
+it does not load every endpoint definition into a model prompt.
