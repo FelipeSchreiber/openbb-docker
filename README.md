@@ -46,13 +46,23 @@ tracked OpenBB packages and routers.
 The default command starts the OpenBB API on port 6900. Bind it to localhost:
 
 ```bash
+cp .env.example .env
+# Optionally edit .env to add credentials for the providers you use.
 docker run --rm --name openbb-platform \
+  --env-file .env \
   -p 127.0.0.1:6900:6900 \
   openbb-platform:97d575ea360
 ```
 
 Open [http://localhost:6900/docs](http://localhost:6900/docs) for the API
 documentation. Stop the container with `Ctrl+C`.
+
+The template lists all credential fields reported by the providers in this
+pinned image. They are optional unless required by the specific provider or
+endpoint; Nasdaq, for example, does not require an API key. Other OpenBB
+versions or extensions may support additional providers and keys. Credentials
+are read from the environment at startup: restart the container after editing
+`.env`. Keep the populated file private.
 
 **Security:** this image starts the API with authentication disabled. Keep it
 bound to localhost unless you have separately configured appropriate access
