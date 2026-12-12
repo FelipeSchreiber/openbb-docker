@@ -3,6 +3,8 @@ from __future__ import annotations
 import io
 import os
 import zipfile
+from datetime import datetime
+import re
 from typing import Any
 
 import pandas as pd
@@ -23,6 +25,18 @@ SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "openbb-brazil-data-api/0.1 (+https://github.com/FelipeSchreiber/openbb-docker)"})
 TIMEOUT = (5, 45)
 MAX_CSV_BYTES = int(os.getenv("MAX_CSV_BYTES", str(50 * 1024 * 1024)))
+
+
+def valid_periods(value: str) -> bool:
+    return value == "all" or bool(re.fullmatch(r"\d{6}(?:-\d{6})?", value))
+
+
+def valid_date(value: str, fmt: str) -> bool:
+    try:
+        datetime.strptime(value, fmt)
+        return True
+    except ValueError:
+        return False
 
 
 def get_json(url: str, params: dict[str, Any] | None = None) -> Any:
@@ -62,8 +76,8 @@ def ibge_indicator(
     localidades: str = Query("N1[all]", description="IBGE locality query, e.g. N1[all] or N3[all]"),
     periodos: str = Query("all"),
 ) -> Any:
-    if not indicator_id.isdigit():
-        raise HTTPException(status_code=400, detail="indicator_id must be numeric")
+    if not indicator_id.isdigit() or not valid_periods(periodos):
+        raise HTTPException(status_code=400, detail="indicator_id or periodos is invalid")
     url = f"https://servicodados.ibge.gov.br/api/v3/agregados/{indicator_id}/periodos/{periodos}/variaveis"
     return get_json(url, {"localidades": localidades})
 
@@ -84,8 +98,8 @@ def ibge_series(
     localidades: str = Query("N1[all]"),
     periodos: str = Query("all"),
 ) -> Any:
-    if not aggregate_id.isdigit() or not variable_id.isdigit():
-        raise HTTPException(status_code=400, detail="aggregate_id and variable_id must be numeric")
+    if not aggregate_id.isdigit() or not variable_id.isdigit() or not valid_periods(periodos):
+        raise HTTPException(status_code=400, detail="aggregate_id, variable_id or periodos is invalid")
     return get_json(
         f"https://servicodados.ibge.gov.br/api/v3/agregados/{aggregate_id}/periodos/{periodos}/variaveis/{variable_id}",
         {"localidades": localidades},
@@ -97,6 +111,8 @@ def bacen_sgs(
     start: str = Query(..., description="DD/MM/YYYY"),
     end: str = Query(..., description="DD/MM/YYYY"),
 ) -> Any:
+    if series_code <= 0 or not valid_date(start, "%d/%m/%Y") or not valid_date(end, "%d/%m/%Y"):
+        raise HTTPException(status_code=400, detail="series_code and dates must be valid")
     return get_json(
         f"https://api.bcb.gov.br/dados/serie/bcdata.sgs.{series_code}/dados",
         {"formato": "json", "dataInicial": start, "dataFinal": end},
@@ -108,14 +124,13 @@ def bacen_ptax(
     currency: str = Query("USD", min_length=3, max_length=3),
     date: str = Query(..., description="MM-DD-YYYY"),
 ) -> Any:
-    if not currency.isalpha():
-        raise HTTPException(status_code=400, detail="currency must be a three-letter code")
+    if not re.fullmatch(r"[A-Za-z]{3}", currency) or not valid_date(date, "%m-%d-%Y"):
+        raise HTTPException(status_code=400, detail="currency or date is invalid")
     url = (
         "https://olinda.bcb.gov.br/olinda/servico/PTAX/versao/v1/odata/"
-        f"CotacaoMoedaDia(moeda=@moeda,dataCotacao=@dataCotacao)?"
-        f"@moeda='{currency.upper()}'&@dataCotacao='{date}'&$format=json"
+        "CotacaoMoedaDia(moeda=@moeda,dataCotacao=@dataCotacao)"
     )
-    return get_json(url)
+    return get_json(url, {"@moeda": f"'{currency.upper()}'", "@dataCotacao": f"'{date}'", "$format": "json"})
 
 
 @app.get("/cvm/funds/cadastro")
