@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import io
 import os
+import zipfile
 from typing import Any
 
 import pandas as pd
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 app = FastAPI(
@@ -63,8 +64,7 @@ def ibge_indicator(
 ) -> Any:
     if not indicator_id.isdigit():
         raise HTTPException(status_code=400, detail="indicator_id must be numeric")
-    url = f"https://servicodados.ibge.gov.br/api/v3/agregados/{indicator_id}/ periodos/{periodos}/variaveis"
-    url = url.replace(" ", "")
+    url = f"https://servicodados.ibge.gov.br/api/v3/agregados/{indicator_id}/periodos/{periodos}/variaveis"
     return get_json(url, {"localidades": localidades})
 
 
@@ -75,6 +75,21 @@ def ibge_aggregates(search: str = Query("", max_length=120), limit: int = Query(
         data = [row for row in data if search.casefold() in str(row.get("nome", "")).casefold()]
     return data[:limit]
 
+
+
+@app.get("/ibge/series/{aggregate_id}/{variable_id}")
+def ibge_series(
+    aggregate_id: str,
+    variable_id: str,
+    localidades: str = Query("N1[all]"),
+    periodos: str = Query("all"),
+) -> Any:
+    if not aggregate_id.isdigit() or not variable_id.isdigit():
+        raise HTTPException(status_code=400, detail="aggregate_id and variable_id must be numeric")
+    return get_json(
+        f"https://servicodados.ibge.gov.br/api/v3/agregados/{aggregate_id}/periodos/{periodos}/variaveis/{variable_id}",
+        {"localidades": localidades},
+    )
 
 @app.get("/bacen/sgs/{series_code}")
 def bacen_sgs(
@@ -109,32 +124,60 @@ def cvm_fund_registry() -> list[dict[str, Any]]:
     return get_csv(url)
 
 
-@app.get("/cvm/funds/information")
-def cvm_fund_information() -> list[dict[str, Any]]:
-    url = "https://dados.cvm.gov.br/dados/FI/DOC/INF_DIARIO/DADOS/inf_diario_fi_2024.zip"
-    raise HTTPException(
-        status_code=501,
-        detail=(
-            "Historical daily fund information is published as year/month ZIP datasets. "
-            "Use the CVM open-data catalogue to select the required year/month; this endpoint "
-            "is intentionally not downloading an entire multi-gigabyte archive."
-        ),
-    )
+@app.get("/cvm/funds/information/{year}/{month}")
+def cvm_fund_information(
+    year: int,
+    month: int,
+    limit: int = Query(5000, ge=1, le=50000),
+) -> list[dict[str, Any]]:
+    if year < 2000 or year > 2100 or month < 1 or month > 12:
+        raise HTTPException(status_code=400, detail="Invalid year or month")
+    filename = f"inf_diario_fi_{year}{month:02d}.zip"
+    url = f"https://dados.cvm.gov.br/dados/FI/DOC/INF_DIARIO/DADOS/{filename}"
+    return get_zip_csv(url, filename_prefix="inf_diario_fi_", limit=limit)
 
 
-@app.get("/cvm/company/{dataset}")
-def cvm_company_dataset(dataset: str, year: int = Query(..., ge=2000, le=2100)) -> Any:
-    allowed = {"DFP", "ITR"}
-    if dataset.upper() not in allowed:
+@app.get("/cvm/company/{dataset}/{year}/{statement}")
+def cvm_company_dataset(
+    dataset: str,
+    year: int,
+    statement: str,
+    scope: str = Query("con", pattern="^(con|ind)$"),
+    limit: int = Query(5000, ge=1, le=50000),
+) -> list[dict[str, Any]]:
+    kind = dataset.upper()
+    statement = statement.upper()
+    if kind not in {"DFP", "ITR"}:
         raise HTTPException(status_code=400, detail="dataset must be DFP or ITR")
-    # CVM publishes structured annual company datasets in ZIP archives. Expose a
-    # deterministic catalogue URL instead of attempting an unbounded archive fetch.
-    return {
-        "dataset": dataset.upper(),
-        "year": year,
-        "catalog_url": f"https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/{dataset.upper()}/DADOS/",
-        "note": "Select the relevant annual ZIP and statement type from the official CVM catalogue.",
-    }
+    allowed = {"BPA", "BPAC", "BPP", "BPPC", "DRE", "DRA", "DFC_MD", "DFC_MI", "DMPL", "DVA"}
+    if statement not in allowed or year < 2000 or year > 2100:
+        raise HTTPException(status_code=400, detail="Unsupported statement or year")
+    filename = f"{kind.lower()}_cia_aberta_{year}.zip"
+    url = f"https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/{kind}/DADOS/{filename}"
+    prefix = f"{kind.lower()}_cia_aberta_{statement}_{scope}_{year}.csv"
+    return get_zip_csv(url, filename_prefix=prefix, limit=limit)
+
+
+def get_zip_csv(url: str, filename_prefix: str, limit: int) -> list[dict[str, Any]]:
+    try:
+        response = SESSION.get(url, timeout=TIMEOUT)
+        response.raise_for_status()
+        content = response.content
+        if len(content) > MAX_CSV_BYTES:
+            raise HTTPException(status_code=413, detail="Upstream ZIP exceeds MAX_CSV_BYTES")
+        with zipfile.ZipFile(io.BytesIO(content)) as archive:
+            candidates = [name for name in archive.namelist() if name.lower().endswith(".csv")
+                          and filename_prefix.lower() in name.lower()]
+            if not candidates:
+                raise HTTPException(status_code=404, detail="CSV dataset not found in CVM archive")
+            with archive.open(candidates[0]) as stream:
+                frame = pd.read_csv(stream, sep=";", encoding="latin-1", low_memory=False, nrows=limit)
+        frame = frame.where(pd.notna(frame), None)
+        return frame.to_dict(orient="records")
+    except HTTPException:
+        raise
+    except (requests.RequestException, zipfile.BadZipFile, pd.errors.ParserError, UnicodeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"Could not retrieve/parse CVM archive: {exc}") from exc
 
 
 @app.get("/anbima/status")
@@ -154,7 +197,7 @@ def anbima_status() -> dict[str, Any]:
 
 
 @app.get("/anbima/{resource_path:path}")
-def anbima_proxy(resource_path: str, **query: str) -> Any:
+async def anbima_proxy(resource_path: str, request: Request) -> Any:
     base = os.getenv("ANBIMA_API_BASE_URL", "").rstrip("/")
     token = os.getenv("ANBIMA_API_TOKEN", "")
     if not base:
@@ -163,7 +206,7 @@ def anbima_proxy(resource_path: str, **query: str) -> Any:
         raise HTTPException(status_code=400, detail="Invalid ANBIMA resource path")
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     try:
-        response = SESSION.get(f"{base}/{resource_path}", params=query, headers=headers, timeout=TIMEOUT)
+        response = SESSION.get(f"{base}/{resource_path}", params=dict(request.query_params), headers=headers, timeout=TIMEOUT)
         response.raise_for_status()
         return JSONResponse(content=response.json())
     except requests.RequestException as exc:
