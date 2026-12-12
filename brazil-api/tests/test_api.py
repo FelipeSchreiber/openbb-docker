@@ -89,13 +89,13 @@ def test_cvm_company_rejects_unsupported_statement(client):
 def test_cvm_zip_dataset_is_parsed_with_limit(monkeypatch):
     payload = io.BytesIO()
     with zipfile.ZipFile(payload, "w") as archive:
-        archive.writestr("inf_diario_fi_202612.csv", "CNPJ_FUNDO;VL_QUOTA\n123;1.25\n")
+        archive.writestr("inf_diario_fi_202612.csv", "CNPJ_FUNDO;VL_QUOTA\n00123;1.25\n")
     response = Mock()
     response.content = payload.getvalue()
     response.raise_for_status = Mock()
     monkeypatch.setattr(main.SESSION, "get", Mock(return_value=response))
     result = main.get_zip_csv("https://example.test/dataset.zip", "inf_diario_fi_", 10)
-    assert result[0]["CNPJ_FUNDO"] == "123"
+    assert result[0]["CNPJ_FUNDO"] == "00123"
     assert result[0]["VL_QUOTA"] == 1.25
 
 
