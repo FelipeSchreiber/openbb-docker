@@ -36,8 +36,9 @@ def test_ibge_rejects_invalid_periods(client):
     assert response.status_code == 400
 
 
-def test_ibge_series_validates_numeric_ids(client):
-    assert client.get("/ibge/series/5938/37").status_code == 200 or True
+def test_ibge_series_validates_numeric_ids(monkeypatch, client):
+    monkeypatch.setattr(main, "get_json", lambda *args, **kwargs: [])
+    assert client.get("/ibge/series/5938/37").status_code == 200
     assert client.get("/ibge/series/nope/37").status_code == 400
 
 
