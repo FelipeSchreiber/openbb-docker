@@ -25,6 +25,7 @@ SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "openbb-brazil-data-api/0.1 (+https://github.com/FelipeSchreiber/openbb-docker)"})
 TIMEOUT = (5, 45)
 MAX_CSV_BYTES = int(os.getenv("MAX_CSV_BYTES", str(50 * 1024 * 1024)))
+IDENTIFIER_COLUMNS = {"CNPJ_FUNDO": "string", "CNPJ_CIA": "string", "CNPJ_FUNDO_CLASSE": "string", "CD_CVM": "string"}
 
 
 def valid_periods(value: str) -> bool:
@@ -56,7 +57,7 @@ def get_csv(url: str, params: dict[str, Any] | None = None, sep: str = ";") -> l
         if len(content) > MAX_CSV_BYTES:
             raise HTTPException(status_code=413, detail="Upstream dataset exceeds MAX_CSV_BYTES")
         # CVM's legacy CSV files commonly use Latin-1 and semicolon separators.
-        frame = pd.read_csv(io.BytesIO(content), sep=sep, encoding="latin-1", low_memory=False)
+        frame = pd.read_csv(io.BytesIO(content), sep=sep, encoding="latin-1", low_memory=False, dtype=IDENTIFIER_COLUMNS)
         frame = frame.astype(object).where(pd.notna(frame), None)
         return frame.to_dict(orient="records")
     except HTTPException:
@@ -186,7 +187,7 @@ def get_zip_csv(url: str, filename_prefix: str, limit: int) -> list[dict[str, An
             if not candidates:
                 raise HTTPException(status_code=404, detail="CSV dataset not found in CVM archive")
             with archive.open(candidates[0]) as stream:
-                frame = pd.read_csv(stream, sep=";", encoding="latin-1", low_memory=False, nrows=limit)
+                frame = pd.read_csv(stream, sep=";", encoding="latin-1", low_memory=False, nrows=limit, dtype=IDENTIFIER_COLUMNS)
         frame = frame.astype(object).where(pd.notna(frame), None)
         return frame.to_dict(orient="records")
     except HTTPException:
