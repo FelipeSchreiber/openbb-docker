@@ -1,0 +1,17 @@
+services:
+  openbb-brazil-api:
+    build:
+      context: ./brazil-api
+    image: openbb-brazil-api:local
+    restart: unless-stopped
+    environment:
+      ANBIMA_API_BASE_URL: ${ANBIMA_API_BASE_URL:-}
+      ANBIMA_API_TOKEN: ${ANBIMA_API_TOKEN:-}
+      MAX_CSV_BYTES: ${MAX_CSV_BYTES:-52428800}
+    ports:
+      - "127.0.0.1:6901:6901"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:6901/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
