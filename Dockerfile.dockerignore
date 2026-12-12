@@ -1,0 +1,41 @@
+# .git is intentionally NOT excluded: dev_install.py resolves installable
+# packages with git ls-files, so the build stage needs a real git index.
+#
+# Exclude unrelated and large parts of the upstream monorepo from the build
+# context. Keep this file next to Dockerfile when building with its own context.
+desktop
+images
+examples
+wargame
+cookiecutter
+build
+docs
+.venv
+**/.venv
+__pycache__
+**/__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+**/.pytest_cache
+.ruff_cache
+**/.ruff_cache
+.mypy_cache
+**/.mypy_cache
+.coverage
+**/.coverage
+htmlcov
+**/htmlcov
+dist
+**/dist
+*.egg-info
+**/*.egg-info
+.DS_Store
+**/.DS_Store
+node_modules
+**/node_modules
+.idea
+.vscode
+*.md
+!openbb_platform/**/README.md
+/app

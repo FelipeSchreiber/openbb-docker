@@ -1,0 +1,5 @@
+Dockerfile and Dockerfile.dockerignore are adapted from OpenBB Platform:
+https://github.com/openbq-org/OpenBB/tree/97d575ea360144bafb71e986040f27f9df5d6cef
+
+Copyright 2021-2026 OpenBB Inc.
+Licensed under the Apache License, Version 2.0. See LICENSE.
