@@ -83,7 +83,7 @@ OpenBB repository, licensed under Apache-2.0. See [NOTICE](NOTICE) and
 [LICENSE](LICENSE).
 
 
-## Brazilian data service (IBGE, Banco Central, CVM and ANBIMA)
+## Brazilian data service (IBGE, Banco Central, CVM, ANBIMA and Broadcast)
 
 A companion FastAPI service is provided in `brazil-api/`. It is deliberately
 separate from the pinned upstream OpenBB installation: this avoids modifying
@@ -133,6 +133,34 @@ The service is unauthenticated and should remain bound to localhost or behind
 an authenticated gateway. The ANBIMA pass-through is intentionally limited to
 a configured base URL and a relative resource path. Upstream terms, rate
 limits, licensing and credentials remain applicable.
+
+### Broadcast Datafeed: daily equity history
+
+The companion exposes `GET /broadcast/status` and
+`GET /broadcast/equity/price/historical`. These routes are **not** a provider
+plug-in in the upstream OpenBB Platform image on port 6900. The history route
+is disabled until `BROADCAST_APPLICATION_ID`, `BROADCAST_LOGIN`, and
+`BROADCAST_PASSWORD` are supplied to the companion. Set them only with a
+licensed Agência Estado (AE) Broadcast Datafeed account. Keep secrets out of
+Git. Keep the companion bound to localhost or behind an authorized gateway;
+enabling a licensed feed does not grant redistribution rights.
+
+```bash
+docker compose -f docker-compose.brazil.yml up --build -d
+curl --fail-with-body --get http://127.0.0.1:6901/broadcast/equity/price/historical \
+  --data-urlencode symbol=PETR4 \
+  --data-urlencode start_date=2026-01-01 \
+  --data-urlencode end_date=2026-01-31
+```
+
+The response has `provider: "broadcast"` and `results` containing daily
+`date,symbol,open,high,low,close,volume`. Dates are inclusive, use São Paulo
+market dates, and are returned in chronological order. `volume` maps to the
+feed's traded `quantity`, not its financial turnover field. Non-trading
+dates are not invented; adjustment conventions are those of the upstream
+feed. No WebSocket, streaming, or order functionality is enabled.
+The adapter uses the [official Broadcast SDK reference](https://sdk.aebroadcast.com.br/).
+Automated tests use synthetic responses and do not validate live entitlements.
 
 ### Connecting the terminal
 

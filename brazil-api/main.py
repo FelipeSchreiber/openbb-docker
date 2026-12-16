@@ -12,15 +12,19 @@ import requests
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
+from broadcast_adapter import router as broadcast_router
+
 app = FastAPI(
     title="OpenBB Brazilian Data API",
     version="0.1.0",
     description=(
         "Open API adapters for Brazilian public data: IBGE, Banco Central do Brasil, "
-        "CVM public datasets and configurable ANBIMA data access. Provider availability "
+        "CVM public datasets and configurable ANBIMA and Broadcast Datafeed access. Provider availability "
         "and licensing remain subject to each upstream source."
     ),
 )
+app.include_router(broadcast_router)
+
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "openbb-brazil-data-api/0.1 (+https://github.com/FelipeSchreiber/openbb-docker)"})
 TIMEOUT = (5, 45)
